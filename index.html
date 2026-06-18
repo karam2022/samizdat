@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>SAMIZDAT — smuggle the truth past the checkpoints</title>
+<meta name="description" content="A one-tap arcade game: smuggle the truth past the regime's checkpoints. Hosted on a .dot domain no censor can take down. Live .dot scoreboard." />
+<meta property="og:type" content="website" />
+<meta property="og:title" content="SAMIZDAT" />
+<meta property="og:description" content="Smuggle the truth past the checkpoints. One tap. Live .dot scoreboard. Hosted where no censor can take it down." />
+<meta property="og:image" content="https://raw.githubusercontent.com/karam2022/samizdat/main/og.png" />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:image" content="https://raw.githubusercontent.com/karam2022/samizdat/main/og.png" />
+<style>
+  :root{
+    --bg:#070a10; --ink:#eef2f6; --muted:#8b93a3;
+    --truth:#f5c542; --scan:#e23b2e; --ok:#37d67a; --neon:#3fb6ff;
+    --panel:#0d1119; --line:#1b2230;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;margin:0;padding:0;}
+  html,body{height:100%;}
+  body{
+    background:#05070b; color:var(--ink);
+    font-family:"Space Grotesk",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
+    overflow:hidden; user-select:none; touch-action:manipulation;
+    display:flex; justify-content:center;
+  }
+  #app{position:relative; width:100%; max-width:1100px; height:100%; display:flex;}
+  /* ---- stage ---- */
+  .stage{position:relative; flex:1; min-width:0; overflow:hidden;}
+  canvas{display:block; width:100%; height:100%;}
+  .hud{position:absolute; top:0; left:0; right:0; padding:16px 20px; display:flex; justify-content:space-between;
+       align-items:flex-start; pointer-events:none; z-index:5;}
+  .brand{font-weight:800; letter-spacing:.18em; font-size:15px;}
+  .brand b{color:var(--scan);} .brand span{color:var(--truth);}
+  .scorewrap{text-align:right;}
+  .score{font-size:48px; font-weight:800; line-height:1; text-shadow:0 2px 0 #000;}
+  .best{font-size:12px; color:var(--muted); letter-spacing:.14em; text-transform:uppercase; margin-top:4px;}
+  .delivered{position:absolute; left:50%; top:24%; transform:translateX(-50%); pointer-events:none; z-index:6;
+             font-weight:800; color:var(--ok); font-size:18px; opacity:0; white-space:nowrap; text-shadow:0 2px 0 #000;}
+
+  /* ---- overlays ---- */
+  .overlay{position:absolute; inset:0; z-index:10; display:flex; flex-direction:column; align-items:center; justify-content:center;
+           text-align:center; padding:24px; background:radial-gradient(circle at 50% 40%, rgba(5,7,11,.35), rgba(5,7,11,.86));}
+  .overlay.hidden{display:none;}
+  .overlay h1{font-size:clamp(40px,9vw,88px); font-weight:800; letter-spacing:-1px; line-height:.9;}
+  .overlay h1 .y{color:var(--truth);}
+  .tagline{margin-top:14px; color:#c9d0db; font-size:clamp(15px,2.4vw,19px); max-width:460px;}
+  .pill{margin-top:26px; display:inline-flex; gap:10px; align-items:center; background:var(--truth); color:#1a1300;
+        font-weight:800; letter-spacing:.04em; padding:14px 22px; border-radius:99px; font-size:17px; cursor:pointer;}
+  .pill.ghost{background:#141a24; color:var(--ink); border:1px solid var(--line);}
+  .hint{margin-top:18px; color:var(--muted); font-size:13px; letter-spacing:.05em; animation:pulse 1.8s infinite;}
+  @keyframes pulse{0%,100%{opacity:.4}50%{opacity:1}}
+  .go-score{font-size:64px; font-weight:800; color:var(--truth); margin-top:6px;}
+  .go-sub{color:#c9d0db; font-size:16px; margin-top:6px;}
+  .go-sub b{color:var(--ink);}
+  .go-actions{margin-top:22px; display:flex; gap:12px; flex-wrap:wrap; justify-content:center;}
+
+  /* ---- scoreboard ---- */
+  aside{width:300px; background:linear-gradient(180deg,#0b0f16,#070a10); border-left:1px solid var(--line);
+        padding:18px 16px; display:flex; flex-direction:column; gap:12px; z-index:4;}
+  .board-h{font-size:11px; letter-spacing:.2em; text-transform:uppercase; color:var(--muted);}
+  .board-h b{color:var(--truth);}
+  #board{list-style:none; display:flex; flex-direction:column; gap:6px; overflow:auto; flex:1;}
+  #board li{display:flex; align-items:center; gap:10px; padding:9px 10px; border-radius:9px; background:#10151e; font-size:14px;}
+  #board li.you{background:#1b2533; outline:1px solid var(--truth);}
+  #board .rank{width:22px; text-align:center; color:var(--muted); font-weight:700;}
+  #board .who{flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+  #board .who a{color:var(--neon); text-decoration:none;}
+  #board .who a:hover{text-decoration:underline;}
+  #board .sc{font-weight:800; color:var(--truth);}
+  .badge{font-size:10px; padding:4px 9px; border-radius:99px; letter-spacing:.1em; text-transform:uppercase; font-weight:700; align-self:flex-start;}
+  .badge.mock{background:#3a2a10; color:var(--truth);}
+  .badge.live{background:#0f3320; color:var(--ok);}
+  .me{font-size:12px; color:var(--muted);} .me b{color:var(--ink);}
+  .me button{background:none;border:none;color:var(--neon);cursor:pointer;font:inherit;padding:0;text-decoration:underline;}
+  @media (max-width:760px){
+    aside{position:absolute; right:0; top:0; bottom:0; width:80%; transform:translateX(100%); transition:transform .25s;}
+    aside.open{transform:none;}
+    .boardToggle{position:absolute; top:14px; right:14px; z-index:8; pointer-events:auto;}
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="stage" id="stage">
+    <canvas id="game"></canvas>
+    <div class="hud">
+      <div class="brand"><b>SAM</b><span>IZDAT</span></div>
+      <div class="scorewrap">
+        <div class="score" id="score">0</div>
+        <div class="best">best <span id="best">0</span></div>
+      </div>
+    </div>
+    <div class="delivered" id="delivered"></div>
+
+    <!-- start -->
+    <div class="overlay" id="startScreen">
+      <h1>SAM<span class="y">IZDAT</span></h1>
+      <div class="tagline">Smuggle the truth past the regime's checkpoints. One tap to stay airborne. Hosted where no censor can take it down.</div>
+      <div class="pill" id="startBtn">▶ Start the run</div>
+      <div class="hint">tap / click / SPACEBAR to fly</div>
+    </div>
+
+    <!-- game over -->
+    <div class="overlay hidden" id="overScreen">
+      <h1 style="font-size:clamp(30px,6vw,56px)">CAUGHT AT THE CHECKPOINT</h1>
+      <div class="go-score" id="goScore">0</div>
+      <div class="go-sub">truths smuggled past the regime · best <b id="goBest">0</b></div>
+      <div class="go-actions">
+        <div class="pill" id="againBtn">↻ Run again</div>
+        <div class="pill ghost" id="submitBtn">★ Post my score</div>
+      </div>
+      <div class="hint">code as law, not censors as law</div>
+    </div>
+
+    <button class="pill ghost boardToggle" id="boardToggle" style="display:none">🏆</button>
+  </div>
+
+  <aside id="boardSide">
+    <div class="board-h">🔥 Top <b>Couriers</b></div>
+    <ul id="board"></ul>
+    <span class="badge mock" id="modeBadge">● local board · live board runs in the Polkadot app</span>
+    <div class="me" id="meLine">playing as <b>guest</b> · <button id="setName">set handle</button></div>
+  </aside>
+</div>
+
+<script>
+/* =========================================================================
+   SAMIZDAT — smuggle the truth past the checkpoints
+   Single-player one-tap arcade + a .dot scoreboard.
+   Runs standalone (seeded board). The real cross-player board is the
+   Board.live adapter below (Polkadot Statement Store) — it activates when
+   the app runs inside the Polkadot host app; otherwise it falls back to the
+   local seeded board so the game always works.
+   ========================================================================= */
+const $ = id => document.getElementById(id);
+
+/* ----------------------------- Scoreboard adapter ----------------------- */
+const SEED = [
+  {handle:'vaclav.01', score:34}, {handle:'samizdat.01', score:29}, {handle:'anna.01', score:27},
+  {handle:'courier.01', score:22}, {handle:'mirror.01', score:18}, {handle:'anon.01', score:15},
+  {handle:'leak.01', score:12}, {handle:'signal.01', score:9},
+];
+// link a handle to its .dot page (adjust pattern once confirmed at the booth)
+const handleLink = h => `https://${h}.dot.li`;
+
+const Board = {
+  mode: 'mock',          // 'mock' until the Statement Store adapter is wired + running in-host
+  me: localStorage.getItem('samizdat-handle') || null,
+  _rows: [...SEED],
+  _subs: [],
+
+  emit(){ this._subs.forEach(cb => cb(this.top())); },
+  subscribe(cb){ this._subs.push(cb); cb(this.top()); },
+  top(n=12){ return [...this._rows].sort((a,b)=>b.score-a.score).slice(0,n); },
+
+  async submit(score){
+    const h = this.me || 'you';
+    // keep the player's best only
+    const existing = this._rows.find(r => r.handle === h);
+    if (existing) existing.score = Math.max(existing.score, score);
+    else this._rows.push({ handle:h, score });
+    this.emit();
+    if (this.mode === 'live') { try { await Board.live.publish(h, score); } catch(e){ console.warn('live publish failed', e); } }
+  },
+
+  setHandle(h){ this.me = h; localStorage.setItem('samizdat-handle', h);
+    if (!this._rows.find(r=>r.handle===h)) this._rows.push({handle:h, score:0}); this.emit(); },
+
+  /* -------- LIVE: Polkadot Statement Store (ready to activate in-host) ----
+     Wiring (do this in the Vite scaffold or via a bundled SDK, then test in
+     the Polkadot app). API per the on-disk product-sdk-statement-store skill:
+
+       import { StatementStoreClient } from "@parity/product-sdk-statement-store";
+       const client = new StatementStoreClient({ appName: "samizdat", defaultTtlSeconds: 3600 });
+       await client.connect({ mode: "host", accountId: [address, 42] });
+       // post a score (signed):
+       await client.publish({ handle, score, ts }, { topic2: "scores" });
+       // load + follow the board:
+       const existing = await client.query({ topic2: "scores" });   // recent scores
+       client.subscribe(st => addScore(st.data), { topic2: "scores" });
+
+     Each statement is signed, so scores are tamper-evident and tied to an
+     account. TTL-bound => this is a LIVE board of recent couriers (great for
+     the booth); an all-time board needs the leaderboard contract.            */
+  live: {
+    client: null,
+    async connect(address){
+      const { StatementStoreClient } = await import('@parity/product-sdk-statement-store');
+      this.client = new StatementStoreClient({ appName: 'samizdat', defaultTtlSeconds: 3600 });
+      await this.client.connect({ mode: 'host', accountId: [address, 42] });
+      const existing = await this.client.query({ topic2: 'scores' });
+      existing.forEach(st => Board._mergeLive(st.data));
+      this.client.subscribe(st => Board._mergeLive(st.data), { topic2: 'scores' });
+      Board.mode = 'live';
+    },
+    async publish(handle, score){
+      await this.client.publish({ handle, score, ts: Date.now() }, { topic2: 'scores' });
+    }
+  },
+  _mergeLive(d){
+    if (!d || typeof d.score !== 'number') return;
+    const r = this._rows.find(x => x.handle === d.handle);
+    if (r) r.score = Math.max(r.score, d.score); else this._rows.push({ handle:d.handle, score:d.score });
+    this.emit();
+  }
+};
+
+function renderBoard(rows){
+  $('board').innerHTML = rows.map((r,i)=>`
+    <li class="${r.handle===Board.me?'you':''}">
+      <span class="rank">${i+1}</span>
+      <span class="who"><a href="${handleLink(r.handle)}" target="_blank" rel="noopener">${esc(r.handle)}</a></span>
+      <span class="sc">${r.score}</span>
+    </li>`).join('');
+}
+function esc(s){ return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+/* ----------------------------- Game ------------------------------------- */
+const cv = $('game'), ctx = cv.getContext('2d');
+let W=0, H=0, DPR=Math.min(2, window.devicePixelRatio||1);
+function resize(){
+  const r = $('stage').getBoundingClientRect();
+  W=r.width; H=r.height;
+  cv.width=W*DPR; cv.height=H*DPR; ctx.setTransform(DPR,0,0,DPR,0,0);
+}
+addEventListener('resize', resize);
+
+const GROUND = () => H - Math.min(70, H*0.12);
+let audio=null;
+
+const game = {
+  state:'ready',                 // ready | playing | dead
+  courier:{x:0,y:0,vy:0,r:11},
+  gravity:0.46, flap:-7.6,
+  obstacles:[], spawnGap:0,
+  speed:2.8, score:0,
+  best: Number(localStorage.getItem('samizdat-best')||0),
+  particles:[], trail:[], bgShift:0, shake:0, deadAt:0, flashDelivered:0
+};
+
+function reset(){
+  game.courier = {x: Math.max(80, W*0.22), y: H*0.42, vy:0, r:11};
+  game.obstacles = []; game.spawnGap = 0; game.speed = 2.8; game.score = 0;
+  game.particles = []; game.trail = []; game.shake = 0; game.flashDelivered = 0;
+  $('score').textContent = '0';
+}
+function start(){
+  reset(); game.state='playing';
+  $('startScreen').classList.add('hidden'); $('overScreen').classList.add('hidden');
+  flapUp();
+}
+function gameOver(){
+  game.state='dead'; game.deadAt = performance.now();
+  game.shake = 16; burst(game.courier.x, game.courier.y, '#e23b2e', 26); crashSound();
+  if (game.score > game.best){ game.best = game.score; localStorage.setItem('samizdat-best', String(game.best)); }
+  $('goScore').textContent = game.score; $('goBest').textContent = game.best;
+  $('best').textContent = game.best;
+  $('overScreen').classList.remove('hidden');
+}
+function flapUp(){
+  game.courier.vy = game.flap;
+  for(let i=0;i<5;i++) game.particles.push({x:game.courier.x-6,y:game.courier.y+6,vx:-Math.random()*2-1,vy:Math.random()*2-1,life:1,c:'#f5c542',s:2});
+  blip(520,0.05);
+}
+
+function spawnObstacle(){
+  const margin = 60;
+  const gapH = Math.max(118, 175 - game.score*1.4);
+  const gapY = margin + gapH/2 + Math.random()*(H - GROUND()*0 - margin*2 - gapH);
+  const cy = Math.min(GROUND()-gapH/2-20, Math.max(margin+gapH/2, gapY));
+  game.obstacles.push({x:W+30, gapY:cy, gapH, w:54, passed:false, scan:Math.random()});
+}
+
+function tick(){
+  const c = game.courier;
+  if (game.state==='playing'){
+    c.vy += game.gravity; c.y += c.vy;
+    game.trail.push({x:c.x,y:c.y,life:1}); if(game.trail.length>16) game.trail.shift();
+
+    game.spawnGap -= game.speed;
+    if (game.spawnGap <= 0){ spawnObstacle(); game.spawnGap = 210 + Math.random()*60; }
+    game.speed = 2.8 + game.score*0.045;
+
+    for (const o of game.obstacles){
+      o.x -= game.speed;
+      if (!o.passed && o.x + o.w < c.x){ o.passed=true; game.score++; $('score').textContent=game.score;
+        ding(); game.flashDelivered = performance.now(); showDelivered(); }
+      // collision
+      if (c.x + c.r > o.x && c.x - c.r < o.x + o.w){
+        if (c.y - c.r < o.gapY - o.gapH/2 || c.y + c.r > o.gapY + o.gapH/2){ gameOver(); }
+      }
+    }
+    game.obstacles = game.obstacles.filter(o => o.x + o.w > -10);
+    if (c.y + c.r > GROUND() || c.y - c.r < 0){ c.y = Math.max(c.r, Math.min(GROUND()-c.r, c.y)); gameOver(); }
+  }
+  // particles
+  for (const p of game.particles){ p.x+=p.vx; p.y+=p.vy; p.vy+=0.12; p.life-=0.03; }
+  game.particles = game.particles.filter(p=>p.life>0);
+  game.bgShift += game.state==='playing' ? game.speed*0.3 : 0.4;
+  if (game.shake>0) game.shake*=0.86;
+}
+
+/* ---- render ---- */
+function draw(){
+  ctx.clearRect(0,0,W,H);
+  const sx = (Math.random()*2-1)*game.shake, sy=(Math.random()*2-1)*game.shake;
+  ctx.save(); ctx.translate(sx,sy);
+
+  // sky
+  const sky = ctx.createLinearGradient(0,0,0,H);
+  sky.addColorStop(0,'#0a0f1a'); sky.addColorStop(1,'#05070b');
+  ctx.fillStyle=sky; ctx.fillRect(-20,-20,W+40,H+40);
+
+  // searchlights (atmosphere)
+  for(let i=0;i<2;i++){
+    const t = game.bgShift*0.004 + i*2.1;
+    const lx = (i===0? W*0.25 : W*0.7);
+    ctx.save(); ctx.translate(lx, H*0.05); ctx.rotate(Math.sin(t)*0.5);
+    const g = ctx.createLinearGradient(0,0,0,H);
+    g.addColorStop(0,'rgba(63,182,255,0.10)'); g.addColorStop(1,'rgba(63,182,255,0)');
+    ctx.fillStyle=g; ctx.beginPath(); ctx.moveTo(0,0); ctx.lineTo(-70,H); ctx.lineTo(70,H); ctx.closePath(); ctx.fill();
+    ctx.restore();
+  }
+  // parallax skyline
+  drawSkyline(0.18, '#0c121e', H*0.55, 70);
+  drawSkyline(0.36, '#0e1626', H*0.66, 50);
+
+  // obstacles = surveillance checkpoints
+  for (const o of game.obstacles){
+    drawTower(o, 0, o.gapY-o.gapH/2);            // top
+    drawTower(o, o.gapY+o.gapH/2, GROUND());     // bottom
+    // gap glow
+    ctx.fillStyle='rgba(245,197,66,0.05)'; ctx.fillRect(o.x,o.gapY-o.gapH/2,o.w,o.gapH);
+  }
+
+  // ground
+  ctx.fillStyle='#0b0f17'; ctx.fillRect(0,GROUND(),W,H-GROUND());
+  ctx.strokeStyle='rgba(226,59,46,0.35)'; ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(0,GROUND()); ctx.lineTo(W,GROUND()); ctx.stroke();
+
+  // trail (the truth, glowing)
+  game.trail.forEach((t,i)=>{ const a=i/game.trail.length;
+    ctx.fillStyle=`rgba(245,197,66,${a*0.4})`; ctx.beginPath(); ctx.arc(t.x,t.y,game.courier.r*a,0,7); ctx.fill(); });
+
+  // courier
+  const c=game.courier;
+  ctx.save(); ctx.shadowColor='#f5c542'; ctx.shadowBlur=18;
+  ctx.fillStyle='#f5c542'; ctx.beginPath(); ctx.arc(c.x,c.y,c.r,0,7); ctx.fill();
+  ctx.shadowBlur=0; ctx.fillStyle='#1a1300'; ctx.beginPath(); ctx.arc(c.x,c.y,c.r*0.45,0,7); ctx.fill();
+  ctx.restore();
+
+  // particles
+  for(const p of game.particles){ ctx.globalAlpha=Math.max(0,p.life); ctx.fillStyle=p.c;
+    ctx.fillRect(p.x,p.y,p.s||3,p.s||3); } ctx.globalAlpha=1;
+
+  ctx.restore();
+}
+function drawSkyline(speed, color, baseY, maxH){
+  ctx.fillStyle=color; const off=(game.bgShift*speed)%120;
+  for(let x=-120; x<W+120; x+=60){ const h = ((Math.sin(x*0.7)+1)*0.5)*maxH + 20;
+    ctx.fillRect(x-off, baseY-h, 44, h+H); }
+}
+function drawTower(o, y0, y1){
+  const h=y1-y0; if(h<=0) return;
+  ctx.fillStyle='#10151f'; ctx.fillRect(o.x,y0,o.w,h);
+  ctx.strokeStyle='#202a3a'; ctx.lineWidth=2; ctx.strokeRect(o.x+0.5,y0+0.5,o.w-1,h-1);
+  // scan line (surveillance)
+  const syp = y0 + ((Math.sin(game.bgShift*0.05 + o.scan*6)+1)*0.5)*h;
+  ctx.strokeStyle='rgba(226,59,46,0.6)'; ctx.beginPath(); ctx.moveTo(o.x,syp); ctx.lineTo(o.x+o.w,syp); ctx.stroke();
+  // little windows
+  ctx.fillStyle='rgba(63,182,255,0.18)';
+  for(let wy=y0+10; wy<y1-8; wy+=20){ for(let wx=o.x+8; wx<o.x+o.w-8; wx+=16){ if((wx+wy)%3===0) ctx.fillRect(wx,wy,6,8); } }
+}
+
+function showDelivered(){
+  const d=$('delivered'); d.textContent='✓ truth delivered';
+  d.animate([{opacity:0,transform:'translate(-50%,8px)'},{opacity:1,transform:'translate(-50%,0)'},{opacity:0,transform:'translate(-50%,-12px)'}],{duration:700,easing:'ease-out'});
+}
+
+function loop(){ tick(); draw(); requestAnimationFrame(loop); }
+
+/* ---- audio ---- */
+function ac(){ audio = audio || new (window.AudioContext||window.webkitAudioContext)(); return audio; }
+function blip(freq,dur){ try{ const a=ac(),t=a.currentTime,o=a.createOscillator(),g=a.createGain();
+  o.type='square'; o.frequency.value=freq; g.gain.setValueAtTime(.06,t); g.gain.exponentialRampToValueAtTime(.001,t+dur);
+  o.connect(g).connect(a.destination); o.start(t); o.stop(t+dur);}catch(e){} }
+function ding(){ blip(880,0.08); }
+function crashSound(){ try{ const a=ac(),t=a.currentTime; const b=a.createBuffer(1,2000,a.sampleRate),d=b.getChannelData(0);
+  for(let i=0;i<d.length;i++) d[i]=(Math.random()*2-1)*Math.pow(1-i/d.length,2);
+  const n=a.createBufferSource(); n.buffer=b; const g=a.createGain(); g.gain.setValueAtTime(.4,t); g.gain.exponentialRampToValueAtTime(.001,t+.25);
+  n.connect(g).connect(a.destination); n.start(t);}catch(e){} }
+function burst(x,y,c,n){ for(let i=0;i<n;i++){const an=Math.random()*7,sp=Math.random()*4+1;
+  game.particles.push({x,y,vx:Math.cos(an)*sp,vy:Math.sin(an)*sp,life:1,c,s:3});} }
+
+/* ---- input ---- */
+function press(){
+  if (game.state==='ready') start();
+  else if (game.state==='playing') flapUp();
+  else if (game.state==='dead' && performance.now()-game.deadAt>450) start();
+}
+$('stage').addEventListener('pointerdown', e=>{ if(e.target.closest('.pill,button,a,aside')) return; press(); });
+addEventListener('keydown', e=>{ if(e.code==='Space'){ e.preventDefault(); press(); } });
+$('startBtn').addEventListener('click', start);
+$('againBtn').addEventListener('click', start);
+$('submitBtn').addEventListener('click', async ()=>{
+  if (!Board.me){ const h=askHandle(); if(!h) return; }
+  await Board.submit(game.score);
+  $('submitBtn').textContent='✓ posted';
+});
+
+/* ---- handle ---- */
+function askHandle(){
+  const v = prompt('Your courier handle (shows on the board):', Board.me || 'name.01');
+  if (v && v.trim()){ Board.setHandle(v.trim()); $('meLine').innerHTML=`playing as <b>${esc(Board.me)}</b> · <button id="setName">change</button>`; bindSetName(); return Board.me; }
+  return null;
+}
+function bindSetName(){ const b=$('setName'); if(b) b.onclick=askHandle; }
+bindSetName();
+
+/* ---- mobile board toggle ---- */
+const bt=$('boardToggle'), side=$('boardSide');
+function checkMobile(){ const m=innerWidth<=760; bt.style.display=m?'block':'none'; if(!m) side.classList.remove('open'); }
+bt.addEventListener('click',()=>side.classList.toggle('open'));
+addEventListener('resize',checkMobile);
+
+/* ---- boot ---- */
+Board.subscribe(renderBoard);
+$('best').textContent = game.best;
+if (Board.me) $('meLine').innerHTML=`playing as <b>${esc(Board.me)}</b> · <button id="setName">change</button>`, bindSetName();
+resize(); checkMobile(); reset(); loop();
+</script>
+</body>
+</html>
